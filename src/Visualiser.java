@@ -16,6 +16,10 @@ import java.awt.geom.Line2D;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import javax.imageio.ImageIO;
 import javax.swing.JCheckBox;
 import javax.swing.JFrame;
@@ -80,8 +84,16 @@ public final class Visualiser {
 
     // ---------------------------------------------------------------- public API
 
-    /** Opens an interactive window (hover a cell for details). */
+    /** Opens an interactive window and automatically saves a uniquely named PNG. */
     public void show() {
+        try {
+            File saved = savePng();
+            System.out.println("PNG saved: " + saved.getAbsolutePath());
+        } catch (IOException e) {
+            System.err.println("Could not save PNG: " + e.getMessage());
+            e.printStackTrace();
+        }
+
         SwingUtilities.invokeLater(() -> {
             JFrame frame = new JFrame(title);
             JCheckBox edges = new JCheckBox("Show constraint lines", true);
@@ -102,14 +114,48 @@ public final class Visualiser {
         });
     }
 
-    /** Saves the same picture as a PNG (works without a display). */
+    /**
+     * Saves a PNG in the ./png directory, using a unique timestamped filename.
+     * Example: png/frequency_plan_20261123_185301_123.png
+     */
+    public File savePng() throws IOException {
+        Path folder = Path.of("../out");
+        Files.createDirectories(folder);
+
+        String timestamp = LocalDateTime.now().format(
+            DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS")
+        );
+        String baseName = "frequency_plan_" + timestamp;
+        Path output = folder.resolve(baseName + ".png");
+
+        int counter = 1;
+        while (Files.exists(output)) {
+            output = folder.resolve(baseName + "_" + counter + ".png");
+            counter++;
+        }
+
+        savePng(output.toFile());
+        return output.toFile();
+    }
+
+    /** Saves the picture to the specified PNG file. */
     public void savePng(File file) throws IOException {
         int w = 1500, h = 1000;
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
         Graphics2D g2 = img.createGraphics();
-        draw(g2, w, h, -1, true, n <= 150);
-        g2.dispose();
-        ImageIO.write(img, "png", file);
+        try {
+            draw(g2, w, h, -1, true, n <= 150);
+        } finally {
+            g2.dispose();
+        }
+
+        File parent = file.getAbsoluteFile().getParentFile();
+        if (parent != null) {
+            Files.createDirectories(parent.toPath());
+        }
+        if (!ImageIO.write(img, "png", file)) {
+            throw new IOException("No PNG writer is available.");
+        }
     }
 
     // -------------------------------------------------------------------- layout
@@ -392,3 +438,4 @@ public final class Visualiser {
         }
     }
 }
+
